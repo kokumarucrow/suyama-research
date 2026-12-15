@@ -1375,9 +1375,12 @@
     .jk-load { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--amber); transform-origin: left; animation: jk-load 1.6s ease-out forwards; }
     @keyframes jk-spin { to { transform: rotate(360deg); } }
     @keyframes jk-load { from { transform: scaleX(0); } to { transform: scaleX(.92); } }
+    .jacket { transition: transform .8s cubic-bezier(.2, .65, .3, 1); }
+    .page.turn-out { animation: page-turn-out .6s cubic-bezier(.5, 0, .8, .4) both; transform-origin: 50% 50%; }
+    @keyframes page-turn-out { from { transform: perspective(1800px) translateZ(0) rotateY(0); } to { transform: perspective(1800px) translateZ(360px) rotateY(90deg); } }
     .page.turn-in { animation: page-turn .9s cubic-bezier(.2, .7, .2, 1) both; transform-origin: 50% 50%; }
     @keyframes page-turn { from { transform: perspective(1800px) translateZ(360px) rotateY(90deg); } to { transform: perspective(1800px) translateZ(0) rotateY(0); } }
-    @media (prefers-reduced-motion: reduce) { .jk-disc, .jk-load, .page.turn-in { animation: none; } .intro.flip .jacket { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .jk-disc, .jk-load, .page.turn-in, .page.turn-out { animation: none; } .intro.flip .jacket { transition: none; } }
     button:disabled, select:disabled { opacity: .4; cursor: not-allowed; }
     section h2, section h3 { text-wrap: balance; }
   </style>
@@ -2192,6 +2195,33 @@
           page.addEventListener('animationend', () => page.classList.remove('turn-in'), {once: true});
         }, 780);
       };
+      /* back to the cover: scrolling up again from the first section turns the page back into the jacket */
+      let busy = false, lastAway = 0, upAcc = 0, touchY = null;
+      const showCover = () => {
+        if (!opened || busy) return; busy = true;
+        const done = () => {
+          page.classList.remove('turn-out');
+          intro.classList.remove('gone'); intro.classList.add('flip');
+          void intro.offsetWidth;                                    // start from the edge-on jacket
+          requestAnimationFrame(() => intro.classList.remove('flip'));
+          opened = false; busy = false;
+        };
+        if (reduce) {done(); return;}
+        page.classList.add('turn-out');
+        setTimeout(done, 580);
+      };
+      page.addEventListener('scroll', () => {if (page.scrollTop > 2) lastAway = performance.now();}, {passive: true});
+      const atTop = () => opened && !busy && page.scrollTop <= 2 && performance.now() - lastAway > 700;   // a pause first, so scroll momentum never trips it
+      page.addEventListener('wheel', e => {
+        if (e.deltaY < 0 && atTop()) {upAcc -= e.deltaY; if (upAcc > 60) {upAcc = 0; showCover();}} else upAcc = 0;
+      }, {passive: true});
+      page.addEventListener('touchstart', e => {touchY = e.touches[0].clientY;}, {passive: true});
+      page.addEventListener('touchmove', e => {if (touchY !== null && e.touches[0].clientY - touchY > 80 && atTop()) {touchY = null; showCover();}}, {passive: true});
+      addEventListener('keydown', e => {
+        if (e.key === 'ArrowUp' || e.key === 'PageUp') {if (atTop()) showCover();}
+        else if (!opened && (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'Enter' || e.key === ' ')) {e.preventDefault(); openSite();}
+      });
+      intro.addEventListener('wheel', e => {if (e.deltaY > 20) openSite();}, {passive: true});
       if (location.hash) {intro.classList.add('gone'); opened = true;}
       else {
         const minShow = new Promise(r => setTimeout(r, 1600));
